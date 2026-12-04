@@ -8,6 +8,7 @@ The model is preloaded into VRAM; /tmp/dictate_lang selects the language.
 
 import signal
 import os
+import re
 import subprocess
 import threading
 import traceback
@@ -21,6 +22,9 @@ DAEMON_PID_FILE = "/tmp/dictate_daemon.pid"
 WAV_FILE = "/tmp/dictate_audio.wav"
 LOG_FILE = os.path.expanduser("~/.local/share/dictate/daemon.log")
 MUTED_SINK_FILE = "/tmp/dictate_muted_sink"
+# Per-language regex fixes for words the model keeps getting wrong; re-read on every
+# transcription, so edits apply without a restart.
+REPLACEMENTS_FILE = os.path.expanduser("~/.config/dictate/replacements.yaml")
 RECORD_RATE = 48000
 TARGET_RATE = 16000
 DEVICE = "pipewire"
@@ -177,6 +181,24 @@ def _read_lang() -> str:
     return "cs"
 
 
+def apply_replacements(text: str, lang: str) -> str:
+    try:
+        import yaml
+        with open(REPLACEMENTS_FILE) as f:
+            rules = (yaml.safe_load(f) or {}).get(lang) or {}
+    except FileNotFoundError:
+        return text
+    except Exception as e:
+        log(f"Replacements file unreadable: {e}")
+        return text
+    for pattern, replacement in rules.items():
+        try:
+            text = re.sub(pattern, replacement, text)
+        except Exception as e:
+            log(f"Replacement {pattern!r} skipped: {e}")
+    return text
+
+
 def _do_toggle():
     global recording, audio_chunks, stream, current_lang, recording_timer
 
@@ -221,6 +243,10 @@ def _do_toggle():
         log(f"Transcribing (lang={current_lang})...")
         result = model.recognize(WAV_FILE, language=current_lang, target_language=current_lang)
         log(f"Result: {result!r}")
+        fixed = apply_replacements(result, current_lang)
+        if fixed != result:
+            log(f"Replaced: {fixed!r}")
+            result = fixed
 
         if result and result.strip():
             # Don't touch the clipboard here — the ydotool wrapper owns it. It saves the

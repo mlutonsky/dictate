@@ -1,0 +1,57 @@
+#!/bin/bash
+# Usage: dictate-add "misheard" "intended" [lang]
+# Adds a replacement rule to ~/.config/dictate/replacements.yaml (lang defaults to cs).
+# The misheard text is matched literally as whole word(s), its first letter in either
+# case: dictate-add "Klot" "Claude" fixes both "Klot" and "klot". Re-adding the same
+# misheard text overwrites its rule. Takes effect on the next dictation, no restart.
+if [ $# -lt 2 ] || [ $# -gt 3 ]; then
+    echo "Usage: dictate-add \"misheard\" \"intended\" [cs|en|de|fr|sk|es]" >&2
+    exit 1
+fi
+
+exec ~/.local/share/dictate/venv/bin/python - "$1" "$2" "${3:-cs}" <<'EOF'
+import os, re, sys, yaml
+
+wrong, right, lang = sys.argv[1:]
+path = os.path.expanduser("~/.config/dictate/replacements.yaml")
+
+pattern = re.escape(wrong)
+first = wrong[0]
+if first.lower() != first.upper():
+    pattern = f"[{first.upper()}{first.lower()}]" + re.escape(wrong[1:])
+pattern = rf"\b{pattern}\b"
+
+def q(s):
+    return "'" + s.replace("'", "''") + "'"
+
+replacement = right.replace("\\", "\\\\")  # re.sub would read backslashes as escapes
+rule = f"  {q(pattern)}: {q(replacement)}"
+key_prefix = f"  {q(pattern)}:"
+
+os.makedirs(os.path.dirname(path), exist_ok=True)
+lines = open(path).read().splitlines() if os.path.exists(path) else []
+
+try:
+    start = lines.index(f"{lang}:")
+except ValueError:
+    if lines and lines[-1].strip():
+        lines.append("")
+    lines += [f"{lang}:", rule]
+else:
+    end = start + 1
+    while end < len(lines) and (lines[end].startswith((" ", "#")) or not lines[end].strip()):
+        end += 1
+    section = range(start + 1, end)
+    existing = [i for i in section if lines[i].startswith(key_prefix)]
+    if existing:
+        lines[existing[0]] = rule
+    else:
+        last = max([i for i in section if lines[i].strip()], default=start)
+        lines.insert(last + 1, rule)
+
+text = "\n".join(lines) + "\n"
+if (yaml.safe_load(text) or {}).get(lang, {}).get(pattern) != replacement:
+    sys.exit(f"dictate-add: refusing to write, {path} would not parse as expected")
+open(path, "w").write(text)
+print(f"{lang}: {pattern} -> {right}")
+EOF

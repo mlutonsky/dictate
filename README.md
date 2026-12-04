@@ -50,8 +50,31 @@ make every dictation unusable. The cost is the VRAM; `dictate-stop` reclaims it.
 | `dictate-daemon` | Start the daemon in the foreground. |
 | `dictate-stop` | Stop it and free the VRAM. |
 | `dictate-restart` | Stop, relaunch detached, reload the model. |
+| `dictate-add "misheard" "intended" [lang]` | Add a replacement rule (see below); `lang` defaults to `cs`. |
 
 Default shortcuts: `Alt+,` Czech · `Alt+.` English.
+
+## Fixing words the model gets wrong
+
+Canary has no prompt or vocabulary input, so names and jargon it doesn't know come out
+phonetically ("Klod" for Claude). Those get fixed after transcription by regex rules in
+`~/.config/dictate/replacements.yaml`, one map per target language (`re.sub`, applied top to
+bottom):
+
+```yaml
+cs:
+  '\b[Kk]lod\b': Claude
+  '\b[Kk]lod(a|em|ovi|u)\b': 'Claud\1'
+en:
+  '\bCloud Code\b': Claude Code
+```
+
+`dictate-add "Klot" "Claude"` appends a literal whole-word rule (first letter in either case)
+to the `cs` section; edit the file by hand for inflections or anything regex. The file is
+re-read on every transcription, so no restart is needed. The log keeps the raw
+`Result:` and adds a `Replaced:` line when a rule fired; grep the `Result:` lines to see how the
+model actually spells a word before writing a rule for it. A rule for one language never touches
+another, so a word that is real in English (`cloud`) can still be fixed in Czech.
 
 ## Requirements
 
@@ -76,7 +99,7 @@ uv pip install --python ~/.local/share/dictate/venv/bin/python -r requirements.t
 
 # 2. symlink the scripts and the daemon into place
 mkdir -p ~/.local/bin ~/.local/share/dictate
-for f in dictate dictate-daemon dictate-restart dictate-stop; do
+for f in dictate dictate-add dictate-daemon dictate-restart dictate-stop; do
     ln -sf "$PWD/bin/$f" ~/.local/bin/$f
 done
 ln -sf "$PWD/dictate_daemon.py" ~/.local/share/dictate/dictate_daemon.py
