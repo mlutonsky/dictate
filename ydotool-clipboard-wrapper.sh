@@ -27,16 +27,25 @@ restore_delay="${YDOTOOL_CLIP_RESTORE_DELAY:-0.5}"
 
 # --- save the current clipboard -------------------------------------------------
 # One MIME type is restored, not the full set an app may offer: preferring plain UTF-8 text
-# covers the common case, and image/* survives too. Multi-type offers (e.g. PhpStorm's Java
-# cookie plus a dozen text encodings) cannot be reproduced faithfully by wl-copy.
+# covers the common case. Multi-type offers (e.g. PhpStorm's Java cookie plus a dozen text
+# encodings) cannot be reproduced faithfully by wl-copy.
+# Only text is restored. Re-offering an image (e.g. a multi-MB screenshot) makes the Clipboard
+# Indicator extension process it inside gnome-shell, freezing the desktop for ~10 s — and the
+# target app then serves its Ctrl+V only after the restore, pasting the image (or nothing)
+# instead of the transcript. A non-text clipboard is left holding the transcript.
 saved="$(mktemp)"
 saved_type=""
+keep=""
 types="$(wl-paste --list-types 2>/dev/null)"
 if [ -n "$types" ]; then
     saved_type="$(printf '%s\n' "$types" | grep -ixm1 'text/plain;charset=utf-8')"
     [ -z "$saved_type" ] && saved_type="$(printf '%s\n' "$types" | grep -ixm1 'text/plain')"
-    [ -z "$saved_type" ] && saved_type="$(printf '%s\n' "$types" | head -n1)"
-    wl-paste --no-newline --type "$saved_type" > "$saved" 2>/dev/null || saved_type=""
+    [ -z "$saved_type" ] && saved_type="$(printf '%s\n' "$types" | grep -im1 '^text/\|^UTF8_STRING$\|^STRING$')"
+    if [ -n "$saved_type" ]; then
+        wl-paste --no-newline --type "$saved_type" > "$saved" 2>/dev/null || saved_type=""
+    else
+        keep=1                                             # non-text: don't touch it afterwards
+    fi
 fi
 
 # --- paste the new text ---------------------------------------------------------
@@ -47,7 +56,9 @@ rc=$?
 
 # --- put the old clipboard back -------------------------------------------------
 sleep "$restore_delay"
-if [ -n "$saved_type" ] && [ -s "$saved" ]; then
+if [ -n "$keep" ]; then
+    :                                                      # leave the transcript in place
+elif [ -n "$saved_type" ] && [ -s "$saved" ]; then
     wl-copy --type "$saved_type" < "$saved"
 else
     wl-copy --clear                                        # it was empty before; leave it empty
