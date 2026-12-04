@@ -19,7 +19,8 @@ pattern = re.escape(wrong)
 first = wrong[0]
 if first.lower() != first.upper():
     pattern = f"[{first.upper()}{first.lower()}]" + re.escape(wrong[1:])
-pattern = rf"\b{pattern}\b"
+# \b only next to a word character: before ".files" it would demand a letter in front.
+pattern = (r"\b" if re.match(r"\w", wrong[0]) else "") + pattern + (r"\b" if re.match(r"\w", wrong[-1]) else "")
 
 def q(s):
     return "'" + s.replace("'", "''") + "'"
