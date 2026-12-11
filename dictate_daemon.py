@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import threading
+import time
 import traceback
 import datetime
 import numpy as np
@@ -25,6 +26,12 @@ MUTED_SINK_FILE = "/tmp/dictate_muted_sink"
 # "recording <lang>" / "transcribing <lang>", absent when idle; drives the GNOME Shell
 # overlay in gnome-extension/.
 STATE_FILE = "/tmp/dictate_state"
+# Microphone loudness while recording, 0..1, rewritten every LEVEL_INTERVAL; the overlay's
+# bars follow it. LEVEL_FLOOR_DB..LEVEL_CEIL_DB (dBFS) maps onto 0..1.
+LEVEL_FILE = "/tmp/dictate_level"
+LEVEL_INTERVAL = 0.03
+LEVEL_FLOOR_DB = -55
+LEVEL_CEIL_DB = -15
 # Per-language regex fixes for words the model keeps getting wrong; re-read on every
 # transcription, so edits apply without a restart.
 REPLACEMENTS_FILE = os.path.expanduser("~/.config/dictate/replacements.yaml")
@@ -45,6 +52,8 @@ audio_chunks = []
 stream = None
 recording_timer = None
 current_lang = "cs"
+level_peak = 0.0
+level_written_at = 0.0
 toggle_event = threading.Event()
 
 
@@ -116,6 +125,26 @@ def notify(title, body):
 def audio_callback(indata, frames, time_info, status):
     if recording:
         audio_chunks.append(indata.copy())
+        publish_level(indata)
+
+
+def publish_level(indata):
+    """Write the loudest RMS since the last write to LEVEL_FILE, at most every LEVEL_INTERVAL.
+    Runs on the audio thread: a failed write must never stop the recording."""
+    global level_peak, level_written_at
+    rms = float(np.sqrt(np.mean(indata.astype(np.float32) ** 2))) / 32768
+    level_peak = max(level_peak, rms)
+    now = time.monotonic()
+    if now - level_written_at < LEVEL_INTERVAL:
+        return
+    db = 20 * np.log10(max(level_peak, 1e-9))
+    level = min(max((db - LEVEL_FLOOR_DB) / (LEVEL_CEIL_DB - LEVEL_FLOOR_DB), 0.0), 1.0)
+    level_peak = 0.0
+    level_written_at = now
+    try:
+        write_atomic(LEVEL_FILE, f"{level:.3f}")
+    except OSError:
+        pass
 
 
 def handle_toggle(signum, frame):
@@ -136,17 +165,28 @@ def cancel_recording_timer():
         recording_timer = None
 
 
+def write_atomic(path, text):
+    """Write via rename so a reader never sees a half-written file."""
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text + "\n")
+    os.replace(tmp, path)
+
+
 def set_state(state):
-    """Publish the state for the overlay; None clears it. Written via rename so a reader
-    never sees a half-written file."""
+    """Publish the state for the overlay; None clears it. The level is only meaningful
+    while recording, so any other state removes it."""
+    if not (state or "").startswith("recording"):
+        remove_file(LEVEL_FILE)
+    if state:
+        write_atomic(STATE_FILE, state)
+    else:
+        remove_file(STATE_FILE)
+
+
+def remove_file(path):
     try:
-        if state is None:
-            os.remove(STATE_FILE)
-        else:
-            tmp = STATE_FILE + ".tmp"
-            with open(tmp, "w") as f:
-                f.write(state + "\n")
-            os.replace(tmp, STATE_FILE)
+        os.remove(path)
     except FileNotFoundError:
         pass
 

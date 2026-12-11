@@ -12,12 +12,12 @@
 }
 
 .dictate-bars {
-  spacing: 4px;
+  spacing: 3px;
 }
 
 .dictate-bar {
-  width: 4px;
-  height: 24px;
+  width: 3px;
+  height: 28px;
   border-radius: 2px;
   background-color: #ff5f57;
 }
