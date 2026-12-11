@@ -24,5 +24,5 @@ if pgrep -f dictate_daemon.py >/dev/null; then
     pkill -9 -f dictate_daemon.py
 fi
 
-rm -f "$PID_FILE"
+rm -f "$PID_FILE" /tmp/dictate_state
 notify-send -t 3000 "Dictation" "Daemon stopped · VRAM freed"

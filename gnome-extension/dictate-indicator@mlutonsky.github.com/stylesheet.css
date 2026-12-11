@@ -1,0 +1,40 @@
+.dictate-pill {
+  background-color: rgba(24, 24, 24, 0.88);
+  border-radius: 28px;
+  padding: 12px 20px;
+  spacing: 14px;
+  color: #ffffff;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+}
+
+.dictate-icon {
+  icon-size: 20px;
+}
+
+.dictate-bars {
+  spacing: 4px;
+}
+
+.dictate-bar {
+  width: 4px;
+  height: 24px;
+  border-radius: 2px;
+  background-color: #ff5f57;
+}
+
+.dictate-pill.recording .dictate-icon {
+  color: #ff5f57;
+}
+
+.dictate-pill.transcribing .dictate-bar {
+  background-color: #9a9a9a;
+}
+
+.dictate-pill.transcribing .dictate-icon {
+  color: #9a9a9a;
+}
+
+.dictate-label {
+  font-weight: bold;
+  font-size: 11pt;
+}

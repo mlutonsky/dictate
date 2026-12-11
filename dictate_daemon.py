@@ -22,6 +22,9 @@ DAEMON_PID_FILE = "/tmp/dictate_daemon.pid"
 WAV_FILE = "/tmp/dictate_audio.wav"
 LOG_FILE = os.path.expanduser("~/.local/share/dictate/daemon.log")
 MUTED_SINK_FILE = "/tmp/dictate_muted_sink"
+# "recording <lang>" / "transcribing <lang>", absent when idle; drives the GNOME Shell
+# overlay in gnome-extension/.
+STATE_FILE = "/tmp/dictate_state"
 # Per-language regex fixes for words the model keeps getting wrong; re-read on every
 # transcription, so edits apply without a restart.
 REPLACEMENTS_FILE = os.path.expanduser("~/.config/dictate/replacements.yaml")
@@ -133,6 +136,21 @@ def cancel_recording_timer():
         recording_timer = None
 
 
+def set_state(state):
+    """Publish the state for the overlay; None clears it. Written via rename so a reader
+    never sees a half-written file."""
+    try:
+        if state is None:
+            os.remove(STATE_FILE)
+        else:
+            tmp = STATE_FILE + ".tmp"
+            with open(tmp, "w") as f:
+                f.write(state + "\n")
+            os.replace(tmp, STATE_FILE)
+    except FileNotFoundError:
+        pass
+
+
 def mute_output():
     """Mute the default audio sink; remember it for unmute.
 
@@ -217,6 +235,7 @@ def _do_toggle():
             callback=audio_callback,
         )
         stream.start()
+        set_state(f"recording {current_lang}")
         recording_timer = threading.Timer(MAX_RECORDING_SECONDS, auto_stop)
         recording_timer.daemon = True
         recording_timer.start()
@@ -229,8 +248,10 @@ def _do_toggle():
         stream.close()
         stream = None
         unmute_output()
+        set_state(f"transcribing {current_lang}")
 
         if not audio_chunks:
+            set_state(None)
             log("No audio captured.")
             notify("Dictation", "No audio captured.")
             return
@@ -247,6 +268,7 @@ def _do_toggle():
         if fixed != result:
             log(f"Replaced: {fixed!r}")
             result = fixed
+        set_state(None)
 
         if result and result.strip():
             # Don't touch the clipboard here — the ydotool wrapper owns it. It saves the
@@ -283,6 +305,7 @@ def main_loop():
                     pass
                 stream = None
             unmute_output()
+            set_state(None)
 
 
 def watchdog_loop():
@@ -344,6 +367,7 @@ if __name__ == "__main__":
 
     with open(DAEMON_PID_FILE, "w") as f:
         f.write(str(os.getpid()))
+    set_state(None)
 
     try:
         load_model()
@@ -358,3 +382,4 @@ if __name__ == "__main__":
     finally:
         if os.path.exists(DAEMON_PID_FILE):
             os.remove(DAEMON_PID_FILE)
+        set_state(None)

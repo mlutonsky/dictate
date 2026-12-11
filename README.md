@@ -35,6 +35,10 @@ The daemon is a single long-running process started at login. It has no IPC beyo
 - **`/tmp/dictate_lang`** holds the target language. It is read at the *start of a recording*, so
   switching languages never interrupts one in flight.
 - **`/tmp/dictate_daemon.pid`** is how the shortcuts find the daemon.
+- **`/tmp/dictate_state`** says what the daemon is doing (`recording cs`, `transcribing cs`, absent
+  when idle). The GNOME Shell extension in `gnome-extension/` watches it and shows an animated
+  "listening" pill at the bottom of the primary monitor. It is drawn by the shell itself, so it
+  never takes focus from the window the text goes into, which a normal window would do on Wayland.
 - The default audio output is muted during recording and unmuted afterwards (via `pactl`), so
   live streams keep playing; the volume itself is never touched, and an output you muted yourself
   stays muted.
@@ -114,7 +118,11 @@ cp systemd/ydotoold.service ~/.config/systemd/user/
 systemctl --user enable --now ydotoold
 sudo cp ydotool-clipboard-wrapper.sh /usr/local/bin/ydotool   # see caveat below
 
-# 5. GNOME shortcuts — bind these commands to Alt+, and Alt+.
+# 5. "listening" overlay — GNOME Shell only picks up a new extension after logging out and back in
+ln -sfn "$PWD/gnome-extension/dictate-indicator@mlutonsky.github.com" ~/.local/share/gnome-shell/extensions/
+gnome-extensions enable dictate-indicator@mlutonsky.github.com   # after the re-login
+
+# 6. GNOME shortcuts — bind these commands to Alt+, and Alt+.
 #    Settings > Keyboard > Custom Shortcuts:
 #      ~/.local/bin/dictate cs        Alt+comma
 #      ~/.local/bin/dictate-add-gui   Alt+period
