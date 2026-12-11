@@ -1,0 +1,78 @@
+#!/usr/bin/python3
+# Usage: dictate-add-gui
+# A small window with two fields (misheard / intended) that saves the pair through
+# dictate-add and closes. Enter in a field submits, Escape cancels. Bound to Alt+period;
+# pressing it again while the fields are empty closes the window.
+import os
+import subprocess
+
+import gi
+
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, Gtk  # noqa: E402
+
+DICTATE_ADD = os.path.join(os.path.dirname(os.path.realpath(__file__)), "dictate-add")
+
+
+def on_activate(app):
+    # Gtk.Application is single-instance: pressing the shortcut again lands here in the
+    # running process. Empty fields mean nothing to lose, so the shortcut toggles the
+    # window; with text typed in, it only brings the window back to the front.
+    win = app.get_active_window()
+    if win:
+        if win.is_empty():
+            win.close()
+        else:
+            win.present()
+        return
+
+    win = Gtk.ApplicationWindow(application=app, title="Diktování: přidat slovo")
+    win.set_resizable(False)
+
+    grid = Gtk.Grid(row_spacing=8, column_spacing=8, margin_top=12, margin_bottom=12,
+                    margin_start=12, margin_end=12)
+    misheard, intended = Gtk.Entry(width_chars=30), Gtk.Entry(width_chars=30)
+    status = Gtk.Label(xalign=0, wrap=True)
+    button = Gtk.Button(label="Přidat")
+    grid.attach(Gtk.Label(label="Přepsáno jako", xalign=0), 0, 0, 1, 1)
+    grid.attach(misheard, 1, 0, 1, 1)
+    grid.attach(Gtk.Label(label="Správně", xalign=0), 0, 1, 1, 1)
+    grid.attach(intended, 1, 1, 1, 1)
+    grid.attach(status, 0, 2, 2, 1)
+    grid.attach(button, 0, 3, 2, 1)
+    win.set_child(grid)
+    win.is_empty = lambda: not misheard.get_text().strip() and not intended.get_text().strip()
+
+    def submit(*_):
+        wrong, right = misheard.get_text().strip(), intended.get_text().strip()
+        if not wrong or not right:
+            status.set_text("Vyplň obě pole.")
+            return
+        r = subprocess.run([DICTATE_ADD, wrong, right], capture_output=True, text=True)
+        if r.returncode != 0:
+            status.set_text((r.stderr or r.stdout).strip())
+            return
+        subprocess.run(["notify-send", "-t", "3000", "Diktování", f"Přidáno: {wrong} → {right}"])
+        win.close()
+
+    button.connect("clicked", submit)
+    misheard.connect("activate", lambda *_: intended.grab_focus())
+    intended.connect("activate", submit)
+
+    keys = Gtk.EventControllerKey()
+    def on_key(_controller, keyval, _keycode, _state):
+        if keyval == Gdk.KEY_Escape:
+            win.close()
+            return True
+        return False
+
+    keys.connect("key-pressed", on_key)
+    win.add_controller(keys)
+
+    win.present()
+
+
+app = Gtk.Application(application_id="io.github.mlutonsky.DictateAdd")
+app.connect("activate", on_activate)
+app.run()

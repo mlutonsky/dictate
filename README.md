@@ -12,7 +12,7 @@ One NVIDIA speech model stays resident in VRAM behind a small daemon:
 
 | Model | Type | What it's for |
 |---|---|---|
-| `canary` (nemo-canary-1b-v2) | AED | **Translates.** Output language follows the shortcut you press — speak Czech, hit `Alt+.`, get English. |
+| `canary` (nemo-canary-1b-v2) | AED | **Translates.** Output language follows the shortcut you press — speak Czech, run `dictate en`, get English. |
 
 It is the ONNX port by [istupakov](https://huggingface.co/istupakov), driven through
 [`onnx_asr`](https://github.com/istupakov/onnx-asr) on onnxruntime-gpu. NeMo itself is not used.
@@ -23,7 +23,7 @@ It occupies ~5.3 GB of VRAM. Transcription runs roughly 25x faster than realtime
 
 ```
 Alt+, ──> dictate cs ──┐
-Alt+. ──> dictate en ──┼──> writes /tmp/dictate_lang, sends SIGUSR1 ──> dictate_daemon.py
+          dictate en ──┼──> writes /tmp/dictate_lang, sends SIGUSR1 ──> dictate_daemon.py
                                                                             │
                     record (PipeWire, 48kHz) ──> resample to 16kHz ─────────┤
                     transcribe on GPU ──> ydotool ──> text into focused window
@@ -51,8 +51,9 @@ make every dictation unusable. The cost is the VRAM; `dictate-stop` reclaims it.
 | `dictate-stop` | Stop it and free the VRAM. |
 | `dictate-restart` | Stop, relaunch detached, reload the model. |
 | `dictate-add "misheard" "intended" [lang]` | Add a replacement rule (see below); `lang` defaults to `cs`. |
+| `dictate-add-gui` | Small GTK4 window with the two fields that calls `dictate-add` (`cs`) and closes. |
 
-Default shortcuts: `Alt+,` Czech · `Alt+.` English.
+Default shortcuts: `Alt+,` dictate Czech · `Alt+.` open `dictate-add-gui`.
 
 ## Fixing words the model gets wrong
 
@@ -81,7 +82,8 @@ another, so a word that is real in English (`cloud`) can still be fixed in Czech
 - **NVIDIA GPU with ~5.5 GB free VRAM** and a driver supporting CUDA 12.
 - **Python 3.12** — the venv is built with [`uv`](https://github.com/astral-sh/uv).
 - **PipeWire** for capture, **ydotool** for typing, **pactl** (pipewire-pulse) for the mute/unmute,
-  **wl-copy** (see the ydotool section below), `notify-send` for the desktop notifications.
+  **wl-copy** (see the ydotool section below), `notify-send` for the desktop notifications,
+  system `python3-gobject` with GTK 4 for `dictate-add-gui`.
 - ~3.7 GB of disk for the model, cached in `~/.cache/huggingface` on first run.
 
 CUDA itself is **not** required system-wide — every CUDA library is pulled into the venv as an
@@ -99,7 +101,7 @@ uv pip install --python ~/.local/share/dictate/venv/bin/python -r requirements.t
 
 # 2. symlink the scripts and the daemon into place
 mkdir -p ~/.local/bin ~/.local/share/dictate
-for f in dictate dictate-add dictate-daemon dictate-restart dictate-stop; do
+for f in dictate dictate-add dictate-add-gui dictate-daemon dictate-restart dictate-stop; do
     ln -sf "$PWD/bin/$f" ~/.local/bin/$f
 done
 ln -sf "$PWD/dictate_daemon.py" ~/.local/share/dictate/dictate_daemon.py
@@ -115,7 +117,7 @@ sudo cp ydotool-clipboard-wrapper.sh /usr/local/bin/ydotool   # see caveat below
 # 5. GNOME shortcuts — bind these commands to Alt+, and Alt+.
 #    Settings > Keyboard > Custom Shortcuts:
 #      ~/.local/bin/dictate cs        Alt+comma
-#      ~/.local/bin/dictate en        Alt+period
+#      ~/.local/bin/dictate-add-gui   Alt+period
 ```
 
 First `dictate-daemon` run downloads the model (~3.7 GB) and takes a few minutes.
