@@ -39,6 +39,9 @@ The daemon is a single long-running process started at login. It has no IPC beyo
   when idle). The GNOME Shell extension in `gnome-extension/` watches it and shows an animated
   "listening" pill at the bottom of the primary monitor. It is drawn by the shell itself, so it
   never takes focus from the window the text goes into, which a normal window would do on Wayland.
+- **`/tmp/dictate_level`** holds the microphone loudness (0..1) while recording, rewritten about
+  30 times a second; the pill's bars scroll it, newest on the right. `LEVEL_FLOOR_DB` and
+  `LEVEL_CEIL_DB` in `dictate_daemon.py` set the sensitivity.
 - The default audio output is muted during recording and unmuted afterwards (via `pactl`), so
   live streams keep playing; the volume itself is never touched, and an output you muted yourself
   stays muted.
