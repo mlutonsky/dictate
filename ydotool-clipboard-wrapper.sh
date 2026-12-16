@@ -38,11 +38,26 @@ saved_type=""
 keep=""
 types="$(wl-paste --list-types 2>/dev/null)"
 if [ -n "$types" ]; then
-    saved_type="$(printf '%s\n' "$types" | grep -ixm1 'text/plain;charset=utf-8')"
-    [ -z "$saved_type" ] && saved_type="$(printf '%s\n' "$types" | grep -ixm1 'text/plain')"
-    [ -z "$saved_type" ] && saved_type="$(printf '%s\n' "$types" | grep -im1 '^text/\|^UTF8_STRING$\|^STRING$')"
-    if [ -n "$saved_type" ]; then
-        wl-paste --no-newline --type "$saved_type" > "$saved" 2>/dev/null || saved_type=""
+    # Try every text type in order of preference and keep the first that has content.
+    # One offered type may be empty: X11 apps bridged by Mutter (e.g. Warp) offer both
+    # `text/plain;charset=utf-8` with the text and `text/plain;charset=UTF-8` with nothing.
+    candidates="$(
+        printf '%s\n' "$types" | grep -x  'text/plain;charset=utf-8'
+        printf '%s\n' "$types" | grep -ix 'text/plain;charset=utf-8'
+        printf '%s\n' "$types" | grep -x  'UTF8_STRING'
+        printf '%s\n' "$types" | grep -ix 'text/plain'
+        printf '%s\n' "$types" | grep -i  '^text/\|^STRING$'
+    )"
+    if [ -n "$candidates" ]; then
+        while IFS= read -r t; do
+            if wl-paste --no-newline --type "$t" > "$saved" 2>/dev/null && [ -s "$saved" ]; then
+                saved_type="$t"
+                break
+            fi
+        done <<EOF
+$candidates
+EOF
+        [ -z "$saved_type" ] && keep=1                     # text offered but unreadable: don't clear it
     else
         keep=1                                             # non-text: don't touch it afterwards
     fi
