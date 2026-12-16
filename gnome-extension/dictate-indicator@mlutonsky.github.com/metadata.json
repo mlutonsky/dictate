@@ -3,5 +3,5 @@
   "name": "Dictate indicator",
   "description": "Shows an animated 'listening' overlay on the primary monitor while the dictate daemon records.",
   "url": "https://github.com/mlutonsky/dictate",
-  "shell-version": ["50"]
+  "shell-version": ["50", "51"]
 }
