@@ -32,6 +32,8 @@ Alt+, ──> dictate cs ──┐
 The daemon is a single long-running process started at login. It has no IPC beyond signals:
 
 - **`SIGUSR1` toggles recording.** First press starts, second stops and transcribes.
+- **`SIGUSR2` cancels recording.** The audio is thrown away — nothing is transcribed or typed.
+  Ignored when nothing is being recorded.
 - **`/tmp/dictate_lang`** holds the target language. It is read at the *start of a recording*, so
   switching languages never interrupts one in flight.
 - **`/tmp/dictate_daemon.pid`** is how the shortcuts find the daemon.
@@ -54,13 +56,14 @@ make every dictation unusable. The cost is the VRAM; `dictate-stop` reclaims it.
 | Command | Does |
 |---|---|
 | `dictate [cs\|en\|de\|fr\|sk\|es]` | Toggle recording; the argument is the **target** language (default `cs`). |
+| `dictate-cancel` | Discard the recording in progress, without transcribing it. |
 | `dictate-daemon` | Start the daemon in the foreground. |
 | `dictate-stop` | Stop it and free the VRAM. |
 | `dictate-restart` | Stop, relaunch detached, reload the model. |
 | `dictate-add "misheard" "intended" [lang]` | Add a replacement rule (see below); `lang` defaults to `cs`. |
 | `dictate-add-gui` | Small GTK4 window with the two fields that calls `dictate-add` (`cs`) and closes. |
 
-Default shortcuts: `Alt+,` dictate Czech · `Alt+.` open `dictate-add-gui`.
+Default shortcuts: `Alt+,` dictate Czech · `Alt+/` cancel the recording · `Alt+.` open `dictate-add-gui`.
 
 ## Fixing words the model gets wrong
 
@@ -108,7 +111,7 @@ uv pip install --python ~/.local/share/dictate/venv/bin/python -r requirements.t
 
 # 2. symlink the scripts and the daemon into place
 mkdir -p ~/.local/bin ~/.local/share/dictate
-for f in dictate dictate-add dictate-add-gui dictate-daemon dictate-restart dictate-stop; do
+for f in dictate dictate-add dictate-add-gui dictate-cancel dictate-daemon dictate-restart dictate-stop; do
     ln -sf "$PWD/bin/$f" ~/.local/bin/$f
 done
 ln -sf "$PWD/dictate_daemon.py" ~/.local/share/dictate/dictate_daemon.py
@@ -125,9 +128,10 @@ sudo cp ydotool-clipboard-wrapper.sh /usr/local/bin/ydotool   # see caveat below
 ln -sfn "$PWD/gnome-extension/dictate-indicator@mlutonsky.github.com" ~/.local/share/gnome-shell/extensions/
 gnome-extensions enable dictate-indicator@mlutonsky.github.com   # after the re-login
 
-# 6. GNOME shortcuts — bind these commands to Alt+, and Alt+.
+# 6. GNOME shortcuts — bind these commands to Alt+, Alt+/ and Alt+.
 #    Settings > Keyboard > Custom Shortcuts:
 #      ~/.local/bin/dictate cs        Alt+comma
+#      ~/.local/bin/dictate-cancel    Alt+slash
 #      ~/.local/bin/dictate-add-gui   Alt+period
 ```
 

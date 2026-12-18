@@ -1,0 +1,11 @@
+#!/bin/bash
+# Usage: dictate-cancel
+# Discards the recording in progress: nothing is transcribed or typed.
+PID_FILE="/tmp/dictate_daemon.pid"
+
+if [ ! -f "$PID_FILE" ]; then
+    notify-send -t 4000 "Dictation" "Daemon not running. Start it with: dictate-daemon"
+    exit 1
+fi
+
+kill -USR2 "$(cat "$PID_FILE")"

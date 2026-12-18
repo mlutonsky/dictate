@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Dictation daemon (Canary-1B-v2). Send SIGUSR1 to toggle recording.
+"""Dictation daemon (Canary-1B-v2). Send SIGUSR1 to toggle recording, SIGUSR2 to
+cancel one in flight (the audio is discarded, nothing is transcribed).
 
 The model is preloaded into VRAM; /tmp/dictate_lang selects the language.
 
@@ -55,6 +56,8 @@ current_lang = "cs"
 level_peak = 0.0
 level_written_at = 0.0
 toggle_event = threading.Event()
+# Set by SIGUSR2; main_loop wakes through toggle_event and discards the recording.
+cancel_requested = False
 
 
 def log(msg):
@@ -148,6 +151,12 @@ def publish_level(indata):
 
 
 def handle_toggle(signum, frame):
+    toggle_event.set()
+
+
+def handle_cancel(signum, frame):
+    global cancel_requested
+    cancel_requested = True
     toggle_event.set()
 
 
@@ -257,8 +266,35 @@ def apply_replacements(text: str, lang: str) -> str:
     return text
 
 
+def stop_stream():
+    global stream
+    stream.stop()
+    stream.close()
+    stream = None
+
+
+def _do_cancel():
+    global recording, audio_chunks
+    if not recording:
+        log("Cancel received while not recording — ignored.")
+        return
+    recording = False
+    cancel_recording_timer()
+    stop_stream()
+    audio_chunks = []
+    unmute_output()
+    set_state(None)
+    log("Recording cancelled.")
+    notify("Dictation", "Cancelled.")
+
+
 def _do_toggle():
-    global recording, audio_chunks, stream, current_lang, recording_timer
+    global recording, audio_chunks, stream, current_lang, recording_timer, cancel_requested
+
+    if cancel_requested:
+        cancel_requested = False
+        _do_cancel()
+        return
 
     log(f"Toggle received, recording={recording}")
 
@@ -284,9 +320,7 @@ def _do_toggle():
     else:
         recording = False
         cancel_recording_timer()
-        stream.stop()
-        stream.close()
-        stream = None
+        stop_stream()
         unmute_output()
         set_state(f"transcribing {current_lang}")
 
@@ -412,6 +446,7 @@ if __name__ == "__main__":
     try:
         load_model()
         signal.signal(signal.SIGUSR1, handle_toggle)
+        signal.signal(signal.SIGUSR2, handle_cancel)
 
         watchdog = threading.Thread(target=watchdog_loop, daemon=True, name="watchdog")
         watchdog.start()
